@@ -346,3 +346,6 @@ details.more[open]{padding-bottom:8px}
 /* despesa acabada de guardar */
 @keyframes flashrow{0%,40%{background:var(--accent-soft)}100%{background:var(--surface)}}
 .row.flash{animation:flashrow 2.4s ease-out}
+
+/* cartão do saldo: previsão numa linha curta */
+.balance .proj{margin:-6px 0 12px;font-size:13px;color:var(--ink2)}
