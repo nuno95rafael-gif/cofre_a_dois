@@ -319,3 +319,8 @@ header.top{padding-top:calc(12px + env(safe-area-inset-top))}
 .ledger .pos{color:var(--good)}
 .ledger .neg{color:var(--bad)}
 .ledger .total{background:var(--surface2);border-top:2px solid var(--line)}
+/* ---------- telemóvel: botão + acima da barra de menu (inclui a margem segura do iPhone) ---------- */
+@media (max-width:959px){
+  .fab{bottom:calc(72px + env(safe-area-inset-bottom))}
+  .app{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
+}
