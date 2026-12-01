@@ -172,7 +172,7 @@ function vInicio(){
     <div class="grid2">
       <div class="card stat"><div class="lbl">Gastos do casal em ${mes}</div><div class="val">${eur(month.reduce((a,e)=>a+e.amount,0))}</div><div class="sub">a tua parte: ${eur(sumMine(month))}</div></div>
       <div class="card stat"><div class="lbl">Por pagar este mês</div><div class="val">${eur(unpaid.reduce((a,e)=>a+e.amount,0))}</div><div class="sub">${unpaid.length} ${unpaid.length===1?'conta':'contas'}</div></div>
-    </div>${budgetAlerts(mk)}${goalsBlock()}</div>
+    </div>${budgetAlerts(mk)}</div>
     <div>${listsBlock(vis)}</div></div>`;
   }
   const pers=month.reduce((a,e)=>a+e.amount,0);
@@ -182,7 +182,7 @@ function vInicio(){
   <div class="grid2">
     <div class="card stat"><div class="lbl">Por pagar este mês</div><div class="val">${eur(unpaid.reduce((a,e)=>a+e.amount,0))}</div><div class="sub">${unpaid.length} ${unpaid.length===1?'conta':'contas'}</div></div>
     <div class="card stat"><div class="lbl">Só tu vês</div><div class="val">🔒</div><div class="sub">${esc(nm(other(S.viewer)))} não tem acesso a este espaço</div></div>
-  </div>${budgetAlerts(mk)}${goalsBlock()}</div>
+  </div>${budgetAlerts(mk)}</div>
   <div>${listsBlock(vis)}</div></div>`;
 }
 
@@ -224,7 +224,17 @@ function despesasResults(){
     if(e.date!==last){const d=parse(e.date);html+=`<div class="dayhdr">${d.toLocaleDateString('pt-PT',{weekday:'long',day:'numeric',month:'long'})}</div>`;last=e.date}
     html+=expRow(e,{showDate:false});
   }
-  if(wide())html=list.length?expTable(list):'';
+  if((PREF.group||'data')==='cat'&&list.length){
+    const by={};for(const e of list)(by[e.cat]=by[e.cat]||[]).push(e);
+    const sum=a=>a.reduce((x,e)=>x+e.amount,0);
+    const ids=Object.keys(by).sort((a,b)=>sum(by[b])-sum(by[a]));
+    html=ids.map(id=>{
+      const arr=by[id].sort((a,b)=>b.date.localeCompare(a.date)),v=sum(arr),p=tot?Math.round(v/tot*100):0,c=cat(id);
+      const head=`<div class="grouphdr"><span>${esc(c.icon)} ${esc(c.name)} <span class="muted">· ${arr.length}</span></span><span><b>${eur(v)}</b> <span class="muted">${p}%</span></span></div>
+        <div class="gsub"><div class="gbar"><i style="width:${Math.max(p,1)}%"></i></div>${isCasal()?`<span class="muted">tua parte ${eur(sumMine(arr))}</span>`:''}</div>`;
+      return head+(wide()?expTable(arr):arr.map(e=>expRow(e,{showDate:true})).join(''));
+    }).join('');
+  }else if(wide())html=list.length?expTable(list):'';
   return `<div class="totals"><span>${list.length} ${list.length===1?'despesa':'despesas'}${q?' encontradas':''} · total <b>${eur(tot)}</b></span>${isCasal()?`<span>tua parte <b>${eur(sumMine(list))}</b></span>`:''}</div>
   <div class="list">${html||`<div class="empty">${q?`Nada encontrado para “${esc(q)}”.`:'Sem despesas com estes filtros.'}</div>`}</div>`;
 }
@@ -245,6 +255,7 @@ function vDespesas(){
       ${S.categories.map(c=>`<option value="${c.id}" ${UI.cat===c.id?'selected':''}>${esc(c.icon+' '+c.name)}</option>`).join('')}
     </select>
   </div>
+  <div class="filters"><button class="chip ${(PREF.group||'data')==='data'?'on':''}" data-grp="data">📅 Por data</button><button class="chip ${PREF.group==='cat'?'on':''}" data-grp="cat">🏷️ Por categoria</button></div>
   ${!wide()&&!PREF.swiped&&('ontouchstart' in window)?'<p class="muted sw-hint" style="font-size:12.5px;margin:0 2px 8px">💡 Desliza uma despesa para a esquerda para a duplicar ou apagar.</p>':''}
   <div id="dres">${despesasResults()}</div>`;
 }
@@ -287,7 +298,7 @@ function vResumo(){
   const cats=Object.entries(by).sort((a,b)=>b[1]-a[1]);
   const max=cats.length?cats[0][1]:1;
   const bars=cats.map(([id,v])=>{const c=cat(id);const p=total?Math.round(v/total*100):0;
-    return `<div class="cbar" tabindex="0" data-tip="${esc(c.name)}|${eur(v)} · ${p}% do mês"><div class="nm">${esc(c.icon)} ${esc(c.name)}</div><div class="track"><div class="fill" style="width:${(v/max*100).toFixed(1)}%"></div></div><div class="v">${eur(v)}<small>${p}%</small></div></div>`}).join('');
+    return `<div class="cbar" tabindex="0" data-gocat="${id}" data-tip="${esc(c.name)}|${eur(v)} · ${p}% do mês · toca para ver o detalhe"><div class="nm">${esc(c.icon)} ${esc(c.name)}</div><div class="track"><div class="fill" style="width:${(v/max*100).toFixed(1)}%"></div></div><div class="v">${eur(v)}<small>${p}%</small></div></div>`}).join('');
   const months=[];for(let i=5;i>=0;i--)months.push(ymAdd(k,-i));
   const vals=months.map(monthTotal);const tmax=Math.max(...vals,1);
   const cols=months.map((m,i)=>{const h=vals[i]/tmax*100;const sel=m===k;
@@ -654,9 +665,22 @@ function goalCard(g){
     <div class="s" style="margin-top:6px">${plan}</div>${per}
   </div>`;
 }
+function vPoupanca(){
+  const gs=goalsInSpace(),mk=ym(TODAY);
+  const saved=gs.reduce((a,g)=>a+goalSaved(g),0),target=gs.reduce((a,g)=>a+g.target,0);
+  const month=gs.reduce((a,g)=>a+g.contributions.filter(c=>ym(c.date)===mk).reduce((x,c)=>x+c.amount,0),0);
+  const left=!isCasal()?r2(incomeTotal(mk)-spentTotal(mk)):null;
+  return `<h2 class="page">${isCasal()?'Poupança do casal':'Poupança pessoal'}</h2>
+  <div class="grid2" style="margin-top:0">
+    <div class="card stat"><div class="lbl">Total poupado</div><div class="val">${eur(saved)}</div><div class="sub">${target?`de ${eur(target)} · ${Math.round(saved/target*100)}%`:'ainda sem objetivos'}</div></div>
+    <div class="card stat"><div class="lbl">Posto de lado em ${MESES[+mk.slice(5)-1]}</div><div class="val">${eur(month)}</div><div class="sub">${gs.length} ${gs.length===1?'objetivo':'objetivos'}</div></div>
+  </div>
+  ${left!==null&&left>0?`<div class="preview mt">💡 Este mês sobram-te ${eur(left)} (ganhos − gastos). Toca num objetivo e escolhe “Pôr de lado”.</div>`:''}
+  ${goalsBlock()}`;
+}
 function goalsBlock(){
   const gs=goalsInSpace();
-  return `<h3 class="sec" style="display:flex;justify-content:space-between;align-items:center">🎯 Objetivos de poupança<button class="btn small ghost" id="newGoal" style="text-transform:none;letter-spacing:0">+ Novo</button></h3>
+  return `<h3 class="sec" style="display:flex;justify-content:space-between;align-items:center">🎯 Objetivos<button class="btn small ghost" id="newGoal" style="text-transform:none;letter-spacing:0">+ Novo</button></h3>
   <div class="goals">${gs.length?gs.map(goalCard).join(''):`<div class="card empty">Ainda sem objetivos. Ex.: ${isCasal()?'uma viagem, entrada para casa':'fundo de emergência, um computador novo'}.</div>`}</div>`;
 }
 function goalForm(id){
@@ -723,7 +747,7 @@ function moveExpense(ex){
 }
 
 /* ---------- render / router ---------- */
-const VIEWS={ganhos:vGanhos,inicio:vInicio,despesas:vDespesas,fixos:vFixos,resumo:vResumo,definicoes:vDefinicoes};
+const VIEWS={poupanca:vPoupanca,ganhos:vGanhos,inicio:vInicio,despesas:vDespesas,fixos:vFixos,resumo:vResumo,definicoes:vDefinicoes};
 function route(){const h=location.hash.slice(1);return VIEWS[h]?h:'inicio'}
 function applyTheme(){const t=PREF.theme||'auto';const el=document.documentElement;if(t==='auto')el.removeAttribute('data-theme');else el.setAttribute('data-theme',t);const dark=t==='dark'||(t==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches);const b=$('#themeBtn');b.textContent=dark?'☀️':'🌙';b.title=dark?'Mudar para modo claro':'Mudar para modo escuro';b.setAttribute('aria-label',b.title)}
 function render(){
@@ -732,8 +756,9 @@ function render(){
   let r=route();
   if(r==='ganhos'&&isCasal()){UI.space='pessoal'}
   $('#view').innerHTML=VIEWS[r]();
-  const tabs=[['inicio','🏠','Início'],['despesas','🧾','Despesas'],['fixos','🔁','Fixos']].concat(isCasal()?[]:[['ganhos','💰','Ganhos']]).concat([['resumo','📊','Resumo']]);
+  const tabs=[['inicio','🏠','Início'],['despesas','🧾','Despesas'],['fixos','🔁','Fixos']].concat(isCasal()?[]:[['ganhos','💰','Ganhos']]).concat([['poupanca','🎯','Poupança'],['resumo','📊','Resumo']]);
   if(wide())tabs.push(['definicoes','⚙️','Definições']);
+  $('#tabs').classList.toggle('many',tabs.length>5);
   $('#tabs').innerHTML=tabs.map(([k,i,l])=>`<a href="#${k}" class="${k===r?'on':''}"><span class="i">${i}</span>${l}</a>`).join('');
   const v=S.viewer;
   $('#who').innerHTML=`${avatar(v,28)}<span>${esc(nm(v))}</span>`;
@@ -742,8 +767,8 @@ function render(){
   document.querySelectorAll('#space button').forEach(b=>b.classList.toggle('on',b.dataset.sp===UI.space));
   $('#space').classList.toggle('hidden',r==='definicoes');
   $('#space [data-sp=pessoal]').textContent=`🔒 Pessoal · ${nm(S.viewer)}`;
-  $('#fab').setAttribute('aria-label',r==='fixos'?'Adicionar gasto fixo':r==='ganhos'?'Adicionar ganho':'Adicionar despesa');
-  $('#fabL').textContent=r==='fixos'?'Novo gasto fixo':r==='ganhos'?'Novo ganho':'Nova despesa';
+  $('#fab').setAttribute('aria-label',r==='fixos'?'Adicionar gasto fixo':r==='ganhos'?'Adicionar ganho':r==='poupanca'?'Novo objetivo':'Adicionar despesa');
+  $('#fabL').textContent=r==='fixos'?'Novo gasto fixo':r==='ganhos'?'Novo ganho':r==='poupanca'?'Novo objetivo':'Nova despesa';
   if(r==='definicoes'&&window.Cloud)Cloud.renderPush();
 }
 function commit(msg){generate();genIncome();save();render();if(msg)toast(msg)}
@@ -994,11 +1019,13 @@ $('#who').onclick=()=>{location.hash='definicoes'};
 $('#space').onclick=e=>{const b=e.target.closest('[data-sp]');if(!b)return;UI.space=b.dataset.sp;UI.status='todos';UI.cat='todas';if(isCasal()&&route()==='ganhos')location.hash='inicio';render();window.scrollTo(0,0)};
 $('#themeBtn').onclick=()=>{const t=PREF.theme||'auto';const dark=t==='dark'||(t==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches);PREF.theme=dark?'light':'dark';savePref();render();toast(dark?'Modo claro ☀️':'Modo escuro 🌙')};
 try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if((PREF.theme||'auto')==='auto')applyTheme()})}catch(e){}
-$('#fab').onclick=()=>route()==='fixos'?recurringForm():route()==='ganhos'?incomeChooser():expenseForm();
+$('#fab').onclick=()=>route()==='fixos'?recurringForm():route()==='ganhos'?incomeChooser():route()==='poupanca'?goalForm():expenseForm();
 $('#view').addEventListener('click',e=>{
   const open=e.target.closest('.swipe.open');
   if(open&&!e.target.closest('.sw-act')){closeSwipes();return}
-  const t=e.target.closest('button,[data-exp],[data-rec],[data-rm],[data-inc],[data-src],[data-goal]');if(!t)return;
+  const t=e.target.closest('button,[data-exp],[data-rec],[data-rm],[data-inc],[data-src],[data-goal],[data-gocat]');if(!t)return;
+  if(t.dataset.grp){PREF.group=t.dataset.grp;savePref();return render()}
+  if(t.dataset.gocat){hideTip();UI.cat=t.dataset.gocat;UI.month=UI.rmonth;UI.q='';UI.status='todos';location.hash='despesas';return}
   if(t.dataset.swdel){closeSwipes();const x=S.expenses.find(z=>z.id===t.dataset.swdel);return x&&askDeleteExpense(x)}
   if(t.dataset.swdup){closeSwipes();const x=S.expenses.find(z=>z.id===t.dataset.swdup);return x&&expenseForm(null,dupPrefill(x))}
   if(t.dataset.pay){e.stopPropagation();const x=S.expenses.find(z=>z.id===t.dataset.pay);x.status='pago';x.paidDate=TODAY;commit(`"${x.desc}" marcada como paga`);return}
@@ -1035,7 +1062,7 @@ $('#view').addEventListener('change',e=>{
   if(e.target.id==='fcat'){UI.cat=e.target.value;render()}
   if(e.target.id==='evoCat'){UI.evoCat=e.target.value;render()}
 });
-$('#view').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('[data-exp],[data-rec],[data-rm],[data-inc],[data-src],[data-goal]')){e.preventDefault();e.target.click()}});
+$('#view').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('[data-exp],[data-rec],[data-rm],[data-inc],[data-src],[data-goal],[data-gocat]')){e.preventDefault();e.target.click()}});
 /* deslizar uma despesa para a esquerda: duplicar / apagar (só ecrãs táteis) */
 const SWW=150;let sw=null;
 function closeSwipes(except){document.querySelectorAll('.swipe.open').forEach(w=>{if(w!==except){w.classList.remove('open');w.querySelector('.row').style.transform=''}})}

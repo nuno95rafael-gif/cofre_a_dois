@@ -294,3 +294,14 @@ header.top{padding-top:calc(12px + env(safe-area-inset-top))}
 .pv{padding-top:env(safe-area-inset-top)}
 #pvClose{top:calc(14px + env(safe-area-inset-top))}
 @media (min-width: 960px){.sheet{max-height:88vh;padding-bottom:22px}}
+/* ---------- despesas por categoria ---------- */
+.grouphdr{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 14px 2px;font-size:14.5px;font-weight:600;background:var(--surface2);border-top:1px solid var(--line)}
+.grouphdr:first-child{border-top:0}
+.gsub{display:flex;align-items:center;gap:10px;padding:4px 14px 10px;background:var(--surface2);font-size:12px}
+.gbar{flex:1;height:5px;border-radius:3px;background:var(--line);overflow:hidden}
+.gbar i{display:block;height:100%;background:var(--accent);border-radius:3px}
+.gsub+.swipe>.row{border-top:0}
+.cbar[data-gocat]{cursor:pointer}
+.cbar[data-gocat]:hover{background:var(--surface2)}
+/* 6 separadores no espaço Pessoal: letra um pouco menor */
+@media (max-width:959px){nav.tabs .in.many a{font-size:10px}nav.tabs .in.many a .i{font-size:18px}}
