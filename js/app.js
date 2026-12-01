@@ -81,6 +81,49 @@ function balanceU1(){ // >0: u2 deve a u1
   return r2(b);
 }
 const balanceViewer=()=>S.viewer==='u1'?balanceU1():-balanceU1();
+// Movimentos que explicam o saldo atual: tudo o que aconteceu desde a última vez que ficaram quites.
+// delta > 0 = a outra pessoa passa a dever-te mais; delta < 0 = passas a dever mais.
+function balanceLedger(){
+  const sign=S.viewer==='u1'?1:-1,items=[];
+  for(const e of S.expenses){
+    if(e.scope!=='partilhada'||e.status!=='pago')continue;
+    const sh=shares(e),d=e.payer==='u1'?sh.u2:-sh.u1;
+    if(Math.abs(d)<0.005)continue;
+    items.push({kind:'exp',date:e.paidDate||e.date,e,delta:r2(d*sign)});
+  }
+  for(const t of S.settlements)items.push({kind:'set',date:t.date,t,delta:r2((t.from==='u2'?-t.amount:t.amount)*sign)});
+  items.sort((a,b)=>a.date.localeCompare(b.date)||(a.kind==='set')-(b.kind==='set'));
+  let run=0,start=0;
+  items.forEach((it,i)=>{run=r2(run+it.delta);if(Math.abs(run)<0.005)start=i+1});
+  return items.slice(start);
+}
+function balanceSheet(){
+  const b=balanceViewer(),o=nm(other(S.viewer)),items=balanceLedger().reverse();
+  const head=b>0.004?`${esc(o)} deve-te ${eur(b)}`:b<-0.004?`Deves ${eur(-b)} a ${esc(o)}`:'Estão quites 🎉';
+  const sgn=v=>`${v>0?'+':'−'} ${eur(Math.abs(v))}`;
+  let html='',lastM='';
+  const byM={};for(const it of items){const m=ym(it.date);byM[m]=r2((byM[m]||0)+it.delta)}
+  for(const it of items){
+    const m=ym(it.date);
+    if(m!==lastM){lastM=m;html+=`<div class="dayhdr" style="display:flex;justify-content:space-between;text-transform:none"><span style="text-transform:capitalize">${ymLabel(m)}</span><span>${sgn(byM[m])}</span></div>`}
+    if(it.kind==='exp'){
+      const e=it.e,c=cat(e.cat),payerMe=e.payer===S.viewer;
+      const why=payerMe?`pagaste ${eur(e.amount)} · parte de ${esc(o)} ${eur(Math.abs(it.delta))}`:`${esc(o)} pagou ${eur(e.amount)} · a tua parte ${eur(Math.abs(it.delta))}`;
+      html+=`<div class="lrow" data-lexp="${e.id}"><span class="ico" style="width:32px;height:32px;font-size:16px">${esc(c.icon)}</span><div class="mid"><div class="t">${esc(e.desc)}</div><div class="s">${fShort(it.date)} · ${why}</div></div><b class="${it.delta>0?'pos':'neg'}">${sgn(it.delta)}</b></div>`;
+    }else{
+      const t=it.t;
+      html+=`<div class="lrow"><span class="ico" style="width:32px;height:32px;font-size:16px">🤝</span><div class="mid"><div class="t">Acerto de contas</div><div class="s">${fShort(it.date)} · ${esc(you(t.from))} → ${esc(t.to===S.viewer?'ti':nm(t.to))}${t.note?' · '+esc(t.note):''}</div></div><b class="${it.delta>0?'pos':'neg'}">${sgn(it.delta)}</b></div>`;
+    }
+  }
+  openSheet(`<h3>${head}</h3>
+  <p class="muted" style="margin:-6px 0 10px;font-size:13.5px">${items.length?`Tudo o que está em aberto desde a última vez que ficaram quites (o mais antigo é de ${fShort(items[items.length-1].date)}). <b>+</b> = ${esc(o)} fica a dever-te · <b>−</b> = ficas tu a dever. Toca numa despesa para a abrir.`:'Não há nada em aberto entre os dois.'}</p>
+  ${items.length?`<div class="list ledger">${html}<div class="lrow total"><div class="mid"><div class="t">Saldo</div></div><b>${b>0.004?`${esc(o)} deve-te ${eur(b)}`:b<-0.004?`Deves ${eur(-b)}`:'0,00 €'}</b></div></div>`:''}
+  <div class="actions">${Math.abs(b)>=0.005?`<button class="btn primary" id="lsettle">Acertar ${eur(Math.abs(b))}</button>`:''}<button class="btn" data-x>Fechar</button></div>`,sh=>{
+    sh.querySelector('[data-x]').onclick=closeSheet;
+    const st=sh.querySelector('#lsettle');st&&(st.onclick=()=>{closeSheet();settleForm()});
+    sh.querySelectorAll('[data-lexp]').forEach(r=>r.onclick=()=>{closeSheet();expenseForm(r.dataset.lexp)});
+  });
+}
 const isLate=e=>e.status==='por_pagar'&&e.date<TODAY;
 function splitText(e){
   if(e.scope!=='partilhada')return '';
@@ -165,7 +208,8 @@ function vInicio(){
     <div class="card balance">
       <div class="pair">${avatar('u1',36)}${S.users.u2?avatar('u2',36):''}</div>
       <div class="lbl">Saldo entre os dois <span class="muted">(só contas já pagas)</span></div>
-      <div class="big">${big}</div>${proj}
+      <button class="big bigbtn" id="ledger" title="Ver o detalhe do saldo">${big} <span class="chev">›</span></button>
+      ${Math.abs(b)>=0.005?'<p class="muted" style="margin:-8px 0 12px;font-size:12.5px">Toca no valor para ver de onde vem.</p>':''}${proj}
       <button class="btn primary" id="settle" ${Math.abs(b)<0.005?'disabled style="opacity:.5"':''}>${Math.abs(b)<0.005?'Acertar contas':`Acertar ${eur(Math.abs(b))}`}</button>
       ${hist.length?`<div class="hist"><div class="muted" style="font-size:12px">Últimos acertos</div>${hist.map(t=>`<div><span>${fShort(t.date)} · ${esc(you(t.from))} → ${esc(you(t.to))}${t.note?' · '+esc(t.note):''}</span><b>${eur(t.amount)}</b></div>`).join('')}</div>`:''}
     </div>
@@ -1030,6 +1074,7 @@ $('#view').addEventListener('click',e=>{
   if(t.dataset.swdup){closeSwipes();const x=S.expenses.find(z=>z.id===t.dataset.swdup);return x&&expenseForm(null,dupPrefill(x))}
   if(t.dataset.pay){e.stopPropagation();const x=S.expenses.find(z=>z.id===t.dataset.pay);x.status='pago';x.paidDate=TODAY;commit(`"${x.desc}" marcada como paga`);return}
   if(t.id==='settle')return settleForm();
+  if(t.id==='ledger')return balanceSheet();
   if(t.dataset.exp)return expenseForm(t.dataset.exp);
   if(t.dataset.rec)return recurringForm(t.dataset.rec);
   if(t.dataset.m){UI.month=ymAdd(UI.month,+t.dataset.m);return render()}
