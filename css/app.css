@@ -324,3 +324,25 @@ header.top{padding-top:calc(12px + env(safe-area-inset-top))}
   .fab{bottom:calc(72px + env(safe-area-inset-bottom))}
   .app{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
 }
+
+/* formulários: fechar (✕) e apagar afastado */
+.sheet{position:relative}
+.sheet .shx{position:sticky;top:0;float:right;z-index:3;width:34px;height:34px;margin:-2px -4px 0 8px;border-radius:50%;border:0;background:var(--surface2);color:var(--ink2);font-size:15px;cursor:pointer;display:grid;place-items:center}
+@media (min-width: 960px){.sheet .shx{margin:-8px -12px 0 8px}}
+.del-link{display:block;margin:14px auto 0;background:none;border:0;color:var(--bad);font-weight:600;font-size:14px;padding:8px 14px;border-radius:10px;cursor:pointer}
+.del-link:hover{background:var(--bad-bg)}
+/* nova despesa: valor em destaque, categorias em botões, "Mais opções" */
+.inp.amt-inp{font-size:22px;font-weight:700;padding-top:10px;padding-bottom:10px}
+.catpick{margin-bottom:0}
+.catpick .chip{padding:8px 12px;font-size:14px}
+details.more{border:1px solid var(--line);border-radius:12px;padding:0 12px;margin:6px 0 4px}
+details.more>summary{list-style:none;cursor:pointer;padding:12px 0;font-weight:600;font-size:14px;display:flex;justify-content:space-between;gap:10px;align-items:center}
+details.more>summary::-webkit-details-marker{display:none}
+details.more>summary::after{content:'›';font-size:20px;line-height:1;color:var(--muted);transition:transform .15s}
+details.more[open]>summary::after{transform:rotate(90deg)}
+details.more>summary>span:first-child{flex:1}
+details.more>summary .muted{font-weight:500;font-size:13px}
+details.more[open]{padding-bottom:8px}
+/* despesa acabada de guardar */
+@keyframes flashrow{0%,40%{background:var(--accent-soft)}100%{background:var(--surface)}}
+.row.flash{animation:flashrow 2.4s ease-out}

@@ -152,7 +152,7 @@ function expRow(e,opts={}){
   const extras=`${(e.photos&&e.photos.length)?` <span class="badge b-pers">📎 ${e.photos.length}</span>`:''}${e.notes?' <span class="badge b-pers" title="Tem notas">📝</span>':''}`;
   const share=shared?`<div class="share">tua parte ${eur(myPart(e))}</div>`:'';
   const quick=opts.quick&&e.status!=='pago'&&!isAuto(e)?`<div><button class="btn small primary" data-pay="${e.id}" style="margin-top:4px">Marcar pago</button></div>`:'';
-  return `<div class="swipe"><div class="sw-act"><button class="sw-dup" data-swdup="${e.id}" tabindex="-1">⧉<small>Duplicar</small></button><button class="sw-del" data-swdel="${e.id}" tabindex="-1">🗑<small>Apagar</small></button></div><div class="row" tabindex="0" data-exp="${e.id}">
+  return `<div class="swipe"><div class="sw-act"><button class="sw-dup" data-swdup="${e.id}" tabindex="-1">⧉<small>Duplicar</small></button><button class="sw-del" data-swdel="${e.id}" tabindex="-1">🗑<small>Apagar</small></button></div><div class="row${e.id===UI.flash?' flash':''}" tabindex="0" data-exp="${e.id}">
     <div class="ico">${esc(c.icon)}</div>
     <div class="mid"><div class="t">${esc(e.desc)}</div><div class="s">${esc(sub)}</div><div>${statusBadge(e)}${extras}</div>${e.notes&&opts.showDate===false?`<div class="s" style="font-style:italic">“${esc(e.notes)}”</div>`:''}</div>
     <div class="r"><div class="amt">${eur(e.amount)}</div>${share}${quick}</div>
@@ -174,6 +174,12 @@ const inSpace=x=>isCasal()?x.scope==='partilhada':(x.scope==='pessoal'&&x.owner=
 const spaceVal=e=>e.amount; // em cada espaço, o valor mostrado é o valor total da despesa
 const sumMine=list=>list.reduce((a,e)=>a+myPart(e),0);
 
+function recentBlock(vis){
+  const idx=new Map(S.expenses.map((e,i)=>[e.id,i]));
+  const rec=vis.filter(e=>e.status==='pago').sort((a,b)=>b.date.localeCompare(a.date)||idx.get(b.id)-idx.get(a.id)).slice(0,5);
+  return `<h3 class="sec" style="display:flex;justify-content:space-between;align-items:center">Últimas despesas<a href="#despesas" class="btn small ghost" style="text-transform:none;letter-spacing:0">Ver todas ›</a></h3>
+  <div class="list">${rec.length?rec.map(e=>expRow(e)).join(''):'<div class="empty">Ainda não há despesas pagas. Toca em + para registar a primeira.</div>'}</div>`;
+}
 function listsBlock(vis){
   const late=vis.filter(isLate).sort((a,b)=>a.date.localeCompare(b.date));
   const lim=addDays(TODAY,30);
@@ -217,7 +223,7 @@ function vInicio(){
       <div class="card stat"><div class="lbl">Gastos do casal em ${mes}</div><div class="val">${eur(month.reduce((a,e)=>a+e.amount,0))}</div><div class="sub">a tua parte: ${eur(sumMine(month))}</div></div>
       <div class="card stat"><div class="lbl">Por pagar este mês</div><div class="val">${eur(unpaid.reduce((a,e)=>a+e.amount,0))}</div><div class="sub">${unpaid.length} ${unpaid.length===1?'conta':'contas'}</div></div>
     </div>${budgetAlerts(mk)}</div>
-    <div>${listsBlock(vis)}</div></div>`;
+    <div>${listsBlock(vis)}${recentBlock(vis)}</div></div>`;
   }
   const pers=month.reduce((a,e)=>a+e.amount,0);
   const sharedMine=sumMine(S.expenses.filter(e=>e.scope==='partilhada'&&ym(e.date)===mk));
@@ -227,7 +233,7 @@ function vInicio(){
     <div class="card stat"><div class="lbl">Por pagar este mês</div><div class="val">${eur(unpaid.reduce((a,e)=>a+e.amount,0))}</div><div class="sub">${unpaid.length} ${unpaid.length===1?'conta':'contas'}</div></div>
     <div class="card stat"><div class="lbl">Só tu vês</div><div class="val">🔒</div><div class="sub">${esc(nm(other(S.viewer)))} não tem acesso a este espaço</div></div>
   </div>${budgetAlerts(mk)}</div>
-  <div>${listsBlock(vis)}</div></div>`;
+  <div>${listsBlock(vis)}${recentBlock(vis)}</div></div>`;
 }
 
 const norm=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
@@ -520,8 +526,9 @@ function sourceForm(id,type){
     ${NET_HINT}
     ${ex?'<p class="muted" style="font-size:12.5px">As alterações (incluindo mudar o tipo) aplicam-se ao mês atual, se ainda não estiver recebido, e aos seguintes. Os meses anteriores mantêm-se como estavam.</p>':''}
     <div class="err" id="err"></div>
-    ${ex?`<div class="actions" style="margin-top:8px"><button type="button" class="btn" id="pause">${ex.active?'⏸ Pausar':'▶ Retomar'}</button><button type="button" class="btn danger" id="del">Apagar</button></div>`:''}
+    ${ex?`<div class="actions" style="margin-top:8px"><button type="button" class="btn" id="pause">${ex.active?'⏸ Pausar':'▶ Retomar'}</button></div>`:''}
     <div class="actions"><button type="button" class="btn" data-x>Cancelar</button><button class="btn primary" type="submit">Guardar</button></div>
+    ${ex?'<button type="button" class="del-link" id="del">🗑 Apagar fonte</button>':''}
   </form>`,s=>{
     const f=s.querySelector('form');
     const tog=()=>{const t=new FormData(f).get('stype2');s.querySelector('#fxBox').classList.toggle('hidden',t!=='fixed');s.querySelector('#unBox').classList.toggle('hidden',t!=='unit')};
@@ -585,9 +592,10 @@ function entryForm(id){
       ${e.type==='fixed'?'<p class="muted" style="font-size:12.5px;margin:-4px 0 10px">Muda só este mês (ex.: subsídio de Natal, prémio). Para mudar todos os meses, edita a fonte.</p>':''}`}
     <div class="field mt"><div class="lab">Estado</div>${seg('received',[['1','✓ Recebido'],['0','⏳ Por receber']],e.received?'1':'0')}</div>
     <div class="err" id="err"></div>
-    <div class="actions"><button type="button" class="btn danger" id="del">Apagar</button><button class="btn primary" type="submit">Guardar</button></div>
+    <div class="actions"><button type="button" class="btn" data-x>Cancelar</button><button class="btn primary" type="submit">Guardar</button></div>
+    <button type="button" class="del-link" id="del">🗑 Apagar este mês</button>
   </form>`,s=>{
-    const f=s.querySelector('form');
+    const f=s.querySelector('form');s.querySelector('[data-x]').onclick=closeSheet;
     if(isU){const up=()=>{const q=num(f.qty.value),p=num(f.unitPrice.value);s.querySelector('#prev').textContent=isNaN(q)||isNaN(p)?'—':`${q} × ${eur(p)} = ${eur(r2(q*p))}`};f.addEventListener('input',up);up()}
     s.querySelector('#del').onclick=()=>confirmSheet('Apagar este registo?',`${e.desc} em ${ymLabel(e.month)}.`,'Apagar',()=>{const src=S.incomeSources.find(z=>z.id===e.sourceId);if(src&&!src.skip.includes(e.month))src.skip.push(e.month);S.incomeEntries=S.incomeEntries.filter(z=>z.id!==e.id);commit('Registo apagado')});
     f.onsubmit=ev=>{ev.preventDefault();const fd=new FormData(f);const err=s.querySelector('#err');
@@ -738,7 +746,8 @@ function goalForm(id){
       <div class="field"><label for="gd">Prazo (opcional)</label><input class="inp" type="month" id="gd" name="deadline" value="${x.deadline||''}"></div></div>
     <p class="muted" style="font-size:12.5px;margin:-4px 0 10px">Com prazo, a app calcula quanto têm de pôr de lado por mês.</p>
     <div class="err" id="err"></div>
-    <div class="actions">${ex?'<button type="button" class="btn danger" id="del">Apagar</button>':'<button type="button" class="btn" data-x>Cancelar</button>'}<button class="btn primary" type="submit">Guardar</button></div>
+    <div class="actions"><button type="button" class="btn" data-x>Cancelar</button><button class="btn primary" type="submit">Guardar</button></div>
+    ${ex?'<button type="button" class="del-link" id="del">🗑 Apagar objetivo</button>':''}
   </form>`,s=>{
     const x1=s.querySelector('[data-x]');x1&&(x1.onclick=closeSheet);
     ex&&(s.querySelector('#del').onclick=()=>confirmSheet('Apagar objetivo?',`"${ex.name}" e o histórico de ${eur(goalSaved(ex))} vão ser apagados. O dinheiro em si não é afetado.`,'Apagar',()=>{S.goals=S.goals.filter(g=>g.id!==ex.id);commit('Objetivo apagado')}));
@@ -814,13 +823,16 @@ function render(){
   $('#fab').setAttribute('aria-label',r==='fixos'?'Adicionar gasto fixo':r==='ganhos'?'Adicionar ganho':r==='poupanca'?'Novo objetivo':'Adicionar despesa');
   $('#fabL').textContent=r==='fixos'?'Novo gasto fixo':r==='ganhos'?'Novo ganho':r==='poupanca'?'Novo objetivo':'Nova despesa';
   if(r==='definicoes'&&window.Cloud)Cloud.renderPush();
+  // despesa acabada de guardar: mostrar e destacar por instantes
+  if(UI.flash){const fl=document.querySelector('.row.flash');UI.flash=null;if(fl)setTimeout(()=>{try{fl.scrollIntoView({block:'nearest',behavior:'smooth'})}catch(_){}},60)}
 }
 function commit(msg){generate();genIncome();save();render();if(msg)toast(msg)}
 
 /* ---------- sheet (formulários) ---------- */
 const TOUCH=matchMedia('(pointer: coarse)').matches;
 function openSheet(html,mount){
-  const sh=$('#sheet');sh.innerHTML='<div class="grab"></div>'+html;sh.scrollTop=0;$('#ov').classList.add('open');mount&&mount(sh);
+  const sh=$('#sheet');sh.style.transform='';sh.innerHTML='<div class="grab"></div><button type="button" class="shx" aria-label="Fechar">✕</button>'+html;sh.scrollTop=0;$('#ov').classList.add('open');
+  sh.querySelector('.shx').onclick=closeSheet;mount&&mount(sh);
   // no telemóvel não pôr o cursor sozinho: no iPhone isso desloca o formulário sem abrir o teclado
   if(!TOUCH){const f=sh.querySelector('input:not([type=radio]):not([type=checkbox]):not([type=file]),select');f&&setTimeout(()=>f.focus({preventScroll:true}),50)}
 }
@@ -829,8 +841,26 @@ $('#sheet').addEventListener('focusin',e=>{if(TOUCH&&e.target.matches('input,tex
 const MQ=matchMedia('(min-width: 960px)');const wide=()=>MQ.matches;
 try{MQ.addEventListener('change',()=>render())}catch(e){}
 let sheetCancel=null;
-function closeSheet(){if(sheetCancel){const f=sheetCancel;sheetCancel=null;f()}$('#ov').classList.remove('open');$('#sheet').innerHTML='';if(window.Cloud)Cloud.afterSheetClosed()}
+function closeSheet(){if(sheetCancel){const f=sheetCancel;sheetCancel=null;f()}$('#ov').classList.remove('open');$('#sheet').innerHTML='';$('#sheet').style.transform='';if(window.Cloud)Cloud.afterSheetClosed()}
 $('#ov').addEventListener('click',e=>{if(e.target.id==='ov')closeSheet()});
+/* arrastar o formulário para baixo para o fechar (telemóvel): só quando está no topo */
+let sdrag=null;
+$('#sheet').addEventListener('touchstart',e=>{
+  const sh=$('#sheet');if(sh.scrollTop>0||e.touches.length>1||e.target.closest('input,textarea,select,.filters,.thumbs')){sdrag=null;return}
+  sdrag={y:e.touches[0].clientY,x:e.touches[0].clientX,dy:0,lock:null};
+},{passive:true});
+$('#sheet').addEventListener('touchmove',e=>{
+  if(!sdrag)return;const sh=$('#sheet'),dy=e.touches[0].clientY-sdrag.y,dx=e.touches[0].clientX-sdrag.x;
+  if(sdrag.lock===null&&(Math.abs(dy)>8||Math.abs(dx)>8))sdrag.lock=dy>0&&Math.abs(dy)>Math.abs(dx)&&sh.scrollTop<=0?'y':'no';
+  if(sdrag.lock!=='y')return;
+  e.preventDefault();sdrag.dy=Math.max(0,dy);sh.style.transition='none';sh.style.transform=`translateY(${sdrag.dy}px)`;
+},{passive:false});
+$('#sheet').addEventListener('touchend',()=>{
+  if(!sdrag)return;const sh=$('#sheet'),{lock,dy}=sdrag;sdrag=null;if(lock!=='y')return;
+  sh.style.transition='transform .18s ease';
+  if(dy>110){sh.style.transform='translateY(100%)';setTimeout(()=>{sh.style.transition='';closeSheet()},170)}
+  else{sh.style.transform='';setTimeout(()=>{sh.style.transition=''},200)}
+});
 document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if($('#pv').classList.contains('open'))$('#pv').classList.remove('open');else closeSheet()});
 function confirmSheet(title,text,okLabel,onOk){
   openSheet(`<h3>${esc(title)}</h3><p style="color:var(--ink2);margin:0">${esc(text)}</p><div class="actions"><button class="btn" data-x>Cancelar</button><button class="btn danger" data-ok>${esc(okLabel)}</button></div>`,s=>{
@@ -839,21 +869,23 @@ function confirmSheet(title,text,okLabel,onOk){
 const seg=(name,opts,val)=>`<div class="seg">${opts.map(([v,l])=>`<label><input type="radio" name="${name}" value="${v}" ${String(v)===String(val)?'checked':''}><span>${l}</span></label>`).join('')}</div>`;
 const catOptions=sel=>S.categories.map(c=>`<option value="${c.id}" ${c.id===sel?'selected':''}>${esc(c.icon+' '+c.name)}</option>`).join('');
 
-function splitBlock(x){
-  const s=x.split||{type:'equal',value:50};
-  return `<div id="sharedBox" class="${x.scope==='partilhada'?'':'hidden'}">
-    <div class="field"><div class="lab" id="payerLab">Quem pagou</div>${seg('payer',[['u1',avatar('u1',20)+' '+esc(nm('u1'))],['u2',avatar('u2',20)+' '+esc(nm('u2'))]],x.payer||S.viewer)}</div>
-    <div class="field"><div class="lab">Divisão</div>${seg('stype',[['equal','50/50'],['percent','Percentagem'],['fixed','Valor fixo']],s.type)}</div>
+// part: 'payer' = só "quem pagou"; 'split' = só a divisão; sem part = os dois
+function splitBlock(x,part){
+  const s=x.split||{type:'equal',value:50},hid=x.scope==='partilhada'?'':'hidden';
+  const payer=`<div class="field"><div class="lab" id="payerLab">Quem pagou</div>${seg('payer',[['u1',avatar('u1',20)+' '+esc(nm('u1'))],['u2',avatar('u2',20)+' '+esc(nm('u2'))]],x.payer||S.viewer)}</div>`;
+  const split=`<div class="field"><div class="lab">Divisão</div>${seg('stype',[['equal','50/50'],['percent','Percentagem'],['fixed','Valor fixo']],s.type)}</div>
     <div class="field ${s.type==='equal'?'hidden':''}" id="svBox"><label for="sv" id="svLab"></label><input class="inp" id="sv" name="sv" inputmode="decimal" value="${s.type==='equal'?'':String(s.value).replace('.',',')}"></div>
-    <div class="preview" id="prev"></div>
-  </div>`;
+    <div class="preview" id="prev"></div>`;
+  if(part==='payer')return `<div data-shared class="${hid}">${payer}</div>`;
+  if(part==='split')return `<div data-shared class="${hid}">${split}</div>`;
+  return `<div data-shared class="${hid}">${payer}${split}</div>`;
 }
 const num=v=>{const n=parseFloat(String(v||'').replace(/\s/g,'').replace(',','.'));return isNaN(n)?NaN:n};
 function wireSplit(s,isRec){
   const f=s.querySelector('form');
   const upd=()=>{
     const fd=new FormData(f);
-    const scope=fd.get('scope');s.querySelector('#sharedBox').classList.toggle('hidden',scope!=='partilhada');
+    const scope=fd.get('scope');s.querySelectorAll('[data-shared]').forEach(b=>b.classList.toggle('hidden',scope!=='partilhada'));
     const st=fd.get('stype');s.querySelector('#svBox').classList.toggle('hidden',st==='equal');
     s.querySelector('#svLab').textContent=st==='percent'?`Parte de ${nm('u1')} (%)`:`Parte de ${nm('u1')} (€)`;
     if(!isRec){const unpaid=!!fd.get('unpaid');s.querySelector('#payerLab').textContent=unpaid?'Quem vai pagar':'Quem pagou';s.querySelector('#dtLab').textContent=unpaid?'Vencimento':'Data'}
@@ -876,6 +908,10 @@ function readSplit(fd,amount){
 function spaceExpenses(scope){return S.expenses.filter(e=>scope==='partilhada'?e.scope==='partilhada':(e.scope==='pessoal'&&e.owner===S.viewer))}
 function pastDescs(scope){const seen=new Set(),out=[];for(const e of spaceExpenses(scope).sort((a,b)=>b.date.localeCompare(a.date))){const k=norm(e.desc);if(!seen.has(k)){seen.add(k);out.push(e.desc)}if(out.length>=60)break}return out}
 function lastWith(scope,desc){const k=norm(desc).trim();if(!k)return null;return spaceExpenses(scope).filter(e=>norm(e.desc).trim()===k).sort((a,b)=>b.date.localeCompare(a.date))[0]||null}
+function catsByUse(scope){
+  const n={};for(const e of spaceExpenses(scope))n[e.cat]=(n[e.cat]||0)+1;
+  return S.categories.map((c,i)=>({c,i})).sort((a,b)=>(n[b.c.id]||0)-(n[a.c.id]||0)||a.i-b.i).map(o=>o.c);
+}
 const tplFor=()=>S.templates.filter(t=>isCasal()?t.scope==='partilhada':(t.scope==='pessoal'&&t.owner===S.viewer));
 function firstFutureMonthly(date){let d=date,k=1;do{d=addMonths(date,k++)}while(d<TODAY&&k<600);return d}
 function expenseForm(id,prefill){
@@ -885,33 +921,48 @@ function expenseForm(id,prefill){
   const photos=[...x.photos];const added=[];const removed=[];
   const tpls=!ex&&!prefill?tplFor():[];
   const isTpl=S.templates.some(t=>t.scope===x.scope&&(x.scope==='partilhada'||t.owner===x.owner)&&norm(t.desc)===norm(x.desc)&&x.desc);
+  // "Mais opções" vem aberto se já tiver alguma coisa lá dentro
+  const moreOpen=!!(x.notes||photos.length||(x.split&&x.split.type!=='equal'));
   openSheet(`<h3>${ex?'Editar despesa':prefill?'Duplicar despesa':'Nova despesa'} <span class="badge ${x.scope==='partilhada'?'b-scope':'b-pers'}" style="vertical-align:middle">${x.scope==='partilhada'?'👥 Casal':'🔒 Pessoal'}</span></h3>
   ${ex&&ex.recurringId?'<p class="preview" style="margin-top:-4px">🔁 Gerada por um gasto fixo. As alterações aqui só afetam este pagamento.</p>':''}
   ${tpls.length?`<div class="lab" style="font-size:12.5px;font-weight:600;color:var(--ink2);margin-bottom:5px">⭐ Frequentes</div><div class="filters" id="tpls">${tpls.map(t=>`<button type="button" class="chip" data-tpl="${t.id}">${esc(cat(t.cat).icon)} ${esc(t.desc)}${t.amount?` · ${eur(t.amount)}`:''}</button>`).join('')}</div>`:''}
   <form novalidate>
+    <div class="field"><label for="a">Valor (€)</label><input class="inp amt-inp" id="a" name="amount" inputmode="decimal" placeholder="0,00" value="${x.amount===''?'':String(x.amount).replace('.',',')}"></div>
     <div class="field"><label for="d">Descrição</label><input class="inp" id="d" name="desc" value="${esc(x.desc)}" placeholder="Ex.: Supermercado" maxlength="60" list="descList" autocomplete="off">
       <datalist id="descList">${pastDescs(x.scope).map(d=>`<option value="${esc(d)}">`).join('')}</datalist><div id="lastHint"></div></div>
-    <div class="row2">
-      <div class="field"><label for="a">Valor (€)</label><input class="inp" id="a" name="amount" inputmode="decimal" placeholder="0,00" value="${x.amount===''?'':String(x.amount).replace('.',',')}"></div>
-      <div class="field"><label for="c">Categoria</label><select class="inp" id="c" name="cat">${catOptions(x.cat)}</select></div>
-    </div>
+    <div class="field"><div class="lab">Categoria</div><input type="hidden" name="cat" value="${esc(x.cat)}">
+      <div class="filters catpick" id="catPick">${catsByUse(x.scope).map(c=>`<button type="button" class="chip ${c.id===x.cat?'on':''}" data-cat="${c.id}">${esc(c.icon)} ${esc(c.name)}</button>`).join('')}</div></div>
     <div class="field"><label for="dt" id="dtLab">Data</label><input class="inp" type="date" id="dt" name="date" value="${x.date}">
       <label class="check" style="margin:10px 0 0"><input type="checkbox" name="unpaid" ${x.status!=='pago'?'checked':''}> ⏳ Ainda não está pago</label></div>
     <input type="hidden" name="scope" value="${x.scope}">
-    ${splitBlock(x)}
-    <div class="field mt"><label for="nt">📝 Notas</label><textarea class="inp" id="nt" name="notes" rows="2" maxlength="500" placeholder="Ex.: pago com cartão de crédito; garantia até 2028">${esc(x.notes||'')}</textarea></div>
-    <div class="field"><div class="lab">📷 Fotos (talão, fatura, recibo)</div>
-      <div class="thumbs" id="thumbs"></div>
-      <label class="btn ghost small" style="display:inline-block;margin-top:6px;cursor:pointer">+ Adicionar foto<input type="file" accept="image/*" multiple id="phIn" style="display:none"></label>
-      <span class="muted" id="phBusy" style="font-size:12.5px;margin-left:6px"></span>
-    </div>
-    <label class="check"><input type="checkbox" name="tpl" ${isTpl?'checked':''}> ⭐ Guardar como frequente (atalho para a próxima vez)</label>
+    ${splitBlock(x,'payer')}
+    <details class="more" ${moreOpen?'open':''}><summary><span>Mais opções</span><span class="muted" id="moreSum"></span></summary>
+      ${splitBlock(x,'split')}
+      <div class="field mt"><label for="nt">📝 Notas</label><textarea class="inp" id="nt" name="notes" rows="2" maxlength="500" placeholder="Ex.: pago com cartão de crédito; garantia até 2028">${esc(x.notes||'')}</textarea></div>
+      <div class="field"><div class="lab">📷 Fotos (talão, fatura, recibo)</div>
+        <div class="thumbs" id="thumbs"></div>
+        <label class="btn ghost small" style="display:inline-block;margin-top:6px;cursor:pointer">+ Adicionar foto<input type="file" accept="image/*" multiple id="phIn" style="display:none"></label>
+        <span class="muted" id="phBusy" style="font-size:12.5px;margin-left:6px"></span>
+      </div>
+      <label class="check"><input type="checkbox" name="tpl" ${isTpl?'checked':''}> ⭐ Guardar como frequente (atalho para a próxima vez)</label>
+    </details>
     <div class="err" id="err"></div>
     ${ex?`<div class="actions" style="margin-top:12px"><button type="button" class="btn" id="dup">⧉ Duplicar</button>${ex.recurringId?'':'<button type="button" class="btn" id="mkrec">🔁 Tornar fixo</button>'}${ex.recurringId?'':`<button type="button" class="btn" id="mv">${ex.scope==='pessoal'?'↔ Para o Casal':'↔ Para Pessoal'}</button>`}</div>`:''}
-    <div class="actions">${ex?'<button type="button" class="btn danger" id="del">Apagar</button>':'<button type="button" class="btn" data-x>Cancelar</button>'}<button class="btn primary" type="submit">Guardar</button></div>
+    <div class="actions"><button type="button" class="btn" data-x>Cancelar</button><button class="btn primary" type="submit">Guardar</button></div>
+    ${ex?'<button type="button" class="del-link" id="del">🗑 Apagar despesa</button>':''}
   </form>`,s=>{
     wireSplit(s,false);
     const f=s.querySelector('form');
+    // categoria em botões (o campo escondido "cat" é a fonte de verdade)
+    const pick=s.querySelector('#catPick');
+    const syncCat=()=>pick.querySelectorAll('[data-cat]').forEach(b=>{const on=b.dataset.cat===f.cat.value;b.classList.toggle('on',on);if(on)pick.scrollLeft=Math.max(0,b.offsetLeft-pick.offsetLeft-24)});
+    pick.onclick=ev=>{const b=ev.target.closest('[data-cat]');if(!b)return;f.cat.value=b.dataset.cat;syncCat()};
+    // resumo do que está dentro de "Mais opções"
+    const moreSum=()=>{const fd=new FormData(f),bits=[];
+      if(fd.get('scope')==='partilhada'){const st=fd.get('stype');bits.push(st==='equal'?'50/50':st==='percent'?'divisão por %':'divisão por valor')}
+      if((fd.get('notes')||'').trim())bits.push('📝');if(photos.length)bits.push(`📎 ${photos.length}`);if(fd.get('tpl'))bits.push('⭐');
+      s.querySelector('#moreSum').textContent=bits.join(' · ')};
+    f.addEventListener('change',()=>{syncCat();moreSum()});f.addEventListener('input',moreSum);moreSum();
     if(!ex){
       const hint=s.querySelector('#lastHint');let lastKey='';
       const onDesc=()=>{
@@ -925,7 +976,7 @@ function expenseForm(id,prefill){
       };
       f.desc.addEventListener('input',onDesc);f.desc.addEventListener('change',onDesc);
     }
-    const drawThumbs=()=>{const t=s.querySelector('#thumbs');t.innerHTML=photos.map((p,i)=>`<div class="thumb" data-ph="${p}"><img alt="Foto ${i+1}" data-open="${i}"><button type="button" data-rmph="${p}" aria-label="Remover foto">✕</button></div>`).join('');fillThumbs(t)};
+    const drawThumbs=()=>{const t=s.querySelector('#thumbs');t.innerHTML=photos.map((p,i)=>`<div class="thumb" data-ph="${p}"><img alt="Foto ${i+1}" data-open="${i}"><button type="button" data-rmph="${p}" aria-label="Remover foto">✕</button></div>`).join('');fillThumbs(t);moreSum()};
     drawThumbs();
     s.querySelector('#thumbs').onclick=ev=>{const r=ev.target.closest('[data-rmph]');if(r){const id=r.dataset.rmph;photos.splice(photos.indexOf(id),1);removed.push(id);return drawThumbs()}const o=ev.target.closest('[data-open]');if(o)viewPhotos(photos,+o.dataset.open)};
     s.querySelector('#phIn').onchange=async ev=>{
@@ -965,7 +1016,7 @@ function expenseForm(id,prefill){
       if(fd.get('tpl'))S.templates.push({id:uid(),scope,owner,desc,amount,cat:data.cat,split:{...split}});
       if(ex&&ex.recurringId&&status!=='pago')data.autoPay=false; // marcado à mão como por pagar: não pagar sozinho
       if(ex)Object.assign(ex,data);else S.expenses.push({id:uid(),recurringId:null,period:null,...data});
-      sheetCancel=null;closeSheet();const saved=ex||S.expenses[S.expenses.length-1];commit((ex?'Despesa atualizada':'Despesa adicionada')+budgetToast(saved));
+      sheetCancel=null;closeSheet();const saved=ex||S.expenses[S.expenses.length-1];UI.flash=saved.id;commit((ex?'Despesa atualizada':'Despesa adicionada')+budgetToast(saved));
     };
   });
 }
@@ -991,8 +1042,9 @@ function recurringForm(id,prefill){
     <p class="muted" style="font-size:12.5px">${ex?'As alterações aplicam-se aos pagamentos futuros ainda por pagar; os já pagos mantêm-se.':'Cada pagamento aparece sozinho na data. Desliga a opção acima se preferires confirmar cada pagamento à mão.'}</p>
     ${hist.length?`<div class="hist"><div class="muted" style="font-size:12px">Últimos pagamentos</div>${hist.map(e=>`<div><span>${fDate(e.date)} · ${e.status==='pago'?'✓ pago':isLate(e)?'⚠ em atraso':'⏳ por pagar'}</span><b>${eur(e.amount)}</b></div>`).join('')}</div>`:''}
     <div class="err" id="err"></div>
-    ${ex?`<div class="actions" style="margin-top:8px"><button type="button" class="btn" id="pause">${ex.active?'⏸ Pausar':'▶ Retomar'}</button><button type="button" class="btn danger" id="del">Apagar</button></div>`:''}
+    ${ex?`<div class="actions" style="margin-top:8px"><button type="button" class="btn" id="pause">${ex.active?'⏸ Pausar':'▶ Retomar'}</button></div>`:''}
     <div class="actions"><button type="button" class="btn" data-x>Cancelar</button><button class="btn primary" type="submit">Guardar</button></div>
+    ${ex?'<button type="button" class="del-link" id="del">🗑 Apagar gasto fixo</button>':''}
   </form>`,s=>{
     s.querySelector('#payerLab').textContent='Quem paga';
     wireSplit(s,true);
