@@ -142,6 +142,12 @@ input[type=date].inp::-webkit-date-and-time-value{text-align:left}
 .seg input:checked+span{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
 .seg input:focus-visible+span{outline:2px solid var(--accent)}
 .preview{font-size:13px;color:var(--ink2);background:var(--surface2);border-radius:10px;padding:8px 10px;margin-top:8px}
+.dupwarn{background:var(--warn-bg);color:var(--ink);border-radius:12px;padding:12px;margin:4px 0 12px}
+.dupwarn .dw-t{font-weight:700;color:var(--warn)}
+.dupwarn .dw-s{font-size:13px;color:var(--ink2);margin-top:2px}
+.dupwarn ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
+.dupwarn li{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;background:var(--surface);border-radius:9px;padding:7px 9px;font-size:14px}
+.dupwarn li small{display:block;color:var(--ink2);font-size:12px;margin-top:1px}
 .err{color:var(--bad);font-size:13px;margin:-4px 0 10px;min-height:0}
 .actions{display:flex;gap:8px;margin-top:16px}
 .actions .btn{flex:1;padding:12px}
