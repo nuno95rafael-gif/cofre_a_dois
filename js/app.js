@@ -938,7 +938,9 @@ function findDupExpenses(d,list){
     if(sim&&near){
       if(!hab)why=sameAmt?'mesmo nome e mesmo valor':closeAmount(e.amount,d.amount)?'mesmo nome e valor parecido':'mesmo nome no mesmo período';
       else if(days===0&&sameAmt)why='mesmo nome e valor no mesmo dia';
-    }else if(!sim&&sameAmt&&days<=2&&d.amount>=5&&Math.abs(d.amount/5-Math.round(d.amount/5))>0.001)why='exatamente o mesmo valor, quase no mesmo dia';
+    }
+    // valor exatamente igual no mesmo mês, seja qual for o nome (exceto pagamentos de gastos fixos)
+    if(!why&&sameAmt&&!e.recurringId&&ym(e.date)===ym(d.date))why=sim?'mesmo nome e mesmo valor':'mesmo valor no mesmo mês';
     if(why)out.push({e,why,days});
   }
   return out.sort((a,b)=>a.days-b.days).slice(0,3);
