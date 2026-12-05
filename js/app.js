@@ -913,6 +913,62 @@ function catsByUse(scope){
   return S.categories.map((c,i)=>({c,i})).sort((a,b)=>(n[b.c.id]||0)-(n[a.c.id]||0)||a.i-b.i).map(o=>o.c);
 }
 const tplFor=()=>S.templates.filter(t=>isCasal()?t.scope==='partilhada':(t.scope==='pessoal'&&t.owner===S.viewer));
+/* ---------- possíveis contas repetidas ---------- */
+// nome "limpo": sem acentos, maiúsculas, pontuação nem espaços a mais
+const dnorm=s=>norm(s).replace(/[^a-z0-9]+/g,' ').trim();
+function lev(a,b){if(a===b)return 0;if(!a.length)return b.length;if(!b.length)return a.length;let p=Array.from({length:b.length+1},(_,j)=>j);
+  for(let i=1;i<=a.length;i++){const c=[i];for(let j=1;j<=b.length;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=c}return p[b.length]}
+// nomes parecidos: iguais, um contém todas as palavras do outro ("Continente" ~ "Continente Modelo"), ou só 1-2 letras de diferença ("Netflix" ~ "Netflx")
+function similarName(a,b){
+  const x=dnorm(a),y=dnorm(b);if(!x||!y)return false;if(x===y)return true;
+  const [s,l]=x.length<=y.length?[x,y]:[y,x];
+  if(s.length>=3){const lw=new Set(l.split(' '));if(s.split(' ').every(w=>lw.has(w)))return true}
+  const tol=l.length>=10?2:l.length>=5?1:0;return tol>0&&Math.abs(x.length-y.length)<=tol&&lev(x,y)<=tol;
+}
+// valor próximo: diferença até 1 € ou até 5 % (o que for maior)
+const closeAmount=(a,b)=>Math.abs(a-b)<=Math.max(1,0.05*Math.max(a,b))+0.001;
+// despesa "habitual": o mesmo nome já aparece 2+ vezes num mesmo mês (café, supermercado, gasolina…)
+function habitual(list,desc){const n={};for(const e of list)if(similarName(e.desc,desc)){const k=ym(e.date);n[k]=(n[k]||0)+1;if(n[k]>=2)return true}return false}
+function findDupExpenses(d,list){
+  const out=[];const hab=habitual(list,d.desc);
+  for(const e of list){
+    const days=Math.abs(daysBetween(e.date,d.date)),near=ym(e.date)===ym(d.date)||days<=7;
+    const sameAmt=Math.abs(e.amount-d.amount)<0.005,sim=similarName(e.desc,d.desc);
+    let why=null;
+    if(sim&&near){
+      if(!hab)why=sameAmt?'mesmo nome e mesmo valor':closeAmount(e.amount,d.amount)?'mesmo nome e valor parecido':'mesmo nome no mesmo período';
+      else if(days===0&&sameAmt)why='mesmo nome e valor no mesmo dia';
+    }
+    // valor exatamente igual no mesmo mês, seja qual for o nome (exceto pagamentos de gastos fixos)
+    if(!why&&sameAmt&&!e.recurringId&&ym(e.date)===ym(d.date))why=sim?'mesmo nome e mesmo valor':'mesmo valor no mesmo mês';
+    if(why)out.push({e,why,days});
+  }
+  return out.sort((a,b)=>a.days-b.days).slice(0,3);
+}
+function findDupRecurring(d,scope,owner){
+  return S.recurring.filter(r=>r.active&&r.scope===scope&&(scope==='partilhada'||r.owner===owner)&&similarName(r.desc,d.desc)).slice(0,3)
+    .map(r=>({r,why:closeAmount(r.amount,d.amount)?'mesmo nome e valor parecido':'mesmo nome'}));
+}
+// aviso dentro do formulário (não bloqueia): "Gravar na mesma" ou "Cancelar"
+function dupWarnHtml(items,kind){
+  const rows=items.map(it=>{if(it.r){const r=it.r;return `<li><span>${esc(cat(r.cat).icon)} <b>${esc(r.desc)}</b><small>${esc(FREQ[r.freq]||'')} · gasto fixo · ${esc(it.why)}</small></span><b>${eur(r.amount)}</b></li>`}
+    const e=it.e;const st=e.status==='pago'?'✓ pago':isLate(e)?'⚠ em atraso':'⏳ por pagar';
+    return `<li><span>${esc(cat(e.cat).icon)} <b>${esc(e.desc)}</b><small>${fShort(e.date)} · ${st}${e.recurringId?' · 🔁 fixo':''} · ${esc(it.why)}</small></span><b>${eur(e.amount)}</b></li>`}).join('');
+  return `<div class="dupwarn" role="alert"><div class="dw-t">⚠️ Será repetida?</div><div class="dw-s">Já ${items.length===1?'existe':'existem'} ${kind==='rec'?'neste espaço':'perto desta data'}:</div><ul>${rows}</ul>
+    <div class="actions" style="margin-top:10px"><button type="button" class="btn" data-dwno>Cancelar</button><button type="button" class="btn primary" data-dwok>Gravar na mesma</button></div></div>`;
+}
+// devolve true se mostrou o aviso (e o envio deve parar)
+function dupGate(s,f,items,kind,onCancel){
+  const box=s.querySelector('#dupBox');if(!items.length){box.innerHTML='';return false}
+  box.innerHTML=dupWarnHtml(items,kind);
+  box.querySelector('[data-dwno]').onclick=onCancel;
+  box.querySelector('[data-dwok]').onclick=()=>{f.dataset.dupok='1';f.requestSubmit?f.requestSubmit():f.dispatchEvent(new Event('submit',{cancelable:true}))};
+  try{box.scrollIntoView({block:'center',behavior:'smooth'})}catch(_){}
+  return true;
+}
+// se mudar alguma coisa no formulário, o aviso volta a ser verificado
+function dupReset(s,f){const r=()=>{if(f.dataset.dupok||s.querySelector('#dupBox').innerHTML){delete f.dataset.dupok;s.querySelector('#dupBox').innerHTML=''}};f.addEventListener('input',r);f.addEventListener('change',e=>{if(e.target.matches('input[type=date],select,input[name=status]'))r()})}
+
 function firstFutureMonthly(date){let d=date,k=1;do{d=addMonths(date,k++)}while(d<TODAY&&k<600);return d}
 function expenseForm(id,prefill){
   const ex=id?S.expenses.find(e=>e.id===id):null;
@@ -947,6 +1003,7 @@ function expenseForm(id,prefill){
       </div>
       <label class="check"><input type="checkbox" name="tpl" ${isTpl?'checked':''}> ⭐ Guardar como frequente (atalho para a próxima vez)</label>
     </details>
+    <div id="dupBox"></div>
     <div class="err" id="err"></div>
     ${ex?`<div class="actions" style="margin-top:12px"><button type="button" class="btn" id="dup">⧉ Duplicar</button>${ex.recurringId?'':'<button type="button" class="btn" id="mkrec">🔁 Tornar fixo</button>'}${ex.recurringId?'':`<button type="button" class="btn" id="mv">${ex.scope==='pessoal'?'↔ Para o Casal':'↔ Para Pessoal'}</button>`}</div>`:''}
     <div class="actions"><button type="button" class="btn" data-x>Cancelar</button><button class="btn primary" type="submit">Guardar</button></div>
@@ -993,6 +1050,7 @@ function expenseForm(id,prefill){
       f.dispatchEvent(new Event('change'));tp.querySelectorAll('.chip').forEach(c=>c.classList.toggle('on',c===b));(t.amount?f.dt:f.amount).focus()});
     const cancel=()=>{added.forEach(id=>PH.del(id));closeSheet()};
     const x1=s.querySelector('[data-x]');x1&&(x1.onclick=cancel);
+    if(!ex)dupReset(s,f);
     sheetCancel=()=>added.forEach(id=>PH.del(id));
     if(ex){
       s.querySelector('#dup').onclick=()=>{sheetCancel();sheetCancel=null;closeSheet();expenseForm(null,dupPrefill(ex))};
@@ -1011,6 +1069,8 @@ function expenseForm(id,prefill){
       const status=fd.get('status')==='por_pagar'?'por_pagar':'pago';
       const owner=ex?ex.owner:(x.owner||S.viewer);
       const data={desc,amount,cat:fd.get('cat'),date:fd.get('date'),status,paidDate:status==='pago'?((ex&&ex.status==='pago'&&ex.paidDate)||fd.get('date')):null,scope,owner,payer:scope==='partilhada'?fd.get('payer'):owner,split,notes:fd.get('notes').trim(),photos:[...photos]};
+      // nova despesa (não duplicada de propósito): avisar se parece já existir
+      if(!ex&&!prefill&&!f.dataset.dupok&&dupGate(s,f,findDupExpenses(data,spaceExpenses(scope)),'exp',cancel))return;
       removed.forEach(id=>PH.del(id));
       const same=t=>t.scope===scope&&(scope==='partilhada'||t.owner===owner);
       S.templates=S.templates.filter(t=>!(same(t)&&(norm(t.desc)===norm(desc)||(ex&&norm(t.desc)===norm(ex.desc)))));
@@ -1042,6 +1102,7 @@ function recurringForm(id,prefill){
     <label class="check"><input type="checkbox" name="autoPay" ${x.autoPay!==false?'checked':''}> ✓ Fica pago automaticamente na data (débito direto)</label>
     <p class="muted" style="font-size:12.5px">${ex?'As alterações aplicam-se aos pagamentos futuros ainda por pagar; os já pagos mantêm-se.':'Cada pagamento aparece sozinho na data. Desliga a opção acima se preferires confirmar cada pagamento à mão.'}</p>
     ${hist.length?`<div class="hist"><div class="muted" style="font-size:12px">Últimos pagamentos</div>${hist.map(e=>`<div><span>${fDate(e.date)} · ${e.status==='pago'?'✓ pago':isLate(e)?'⚠ em atraso':'⏳ por pagar'}</span><b>${eur(e.amount)}</b></div>`).join('')}</div>`:''}
+    <div id="dupBox"></div>
     <div class="err" id="err"></div>
     ${ex?`<div class="actions" style="margin-top:8px"><button type="button" class="btn" id="pause">${ex.active?'⏸ Pausar':'▶ Retomar'}</button></div>`:''}
     <div class="actions"><button type="button" class="btn" data-x>Cancelar</button><button class="btn primary" type="submit">Guardar</button></div>
@@ -1052,6 +1113,7 @@ function recurringForm(id,prefill){
     s.querySelector('#payerLab').textContent='Quem paga';
     s.querySelector('form').addEventListener('change',()=>{const l=s.querySelector('#payerLab');l&&(l.textContent='Quem paga')});
     s.querySelector('[data-x]').onclick=closeSheet;
+    if(!ex)dupReset(s,s.querySelector('form'));
     const removeFutureUnpaid=r=>{S.expenses=S.expenses.filter(e=>!(e.recurringId===r.id&&e.status!=='pago'&&e.date>=TODAY))};
     if(ex){
       s.querySelector('#pause').onclick=()=>{
@@ -1078,6 +1140,7 @@ function recurringForm(id,prefill){
         closeSheet();commit('Gasto fixo atualizado');
       }else{
         const start=fd.get('start');if(!start)return err.textContent='Indica o próximo vencimento.';
+        const f=ev.target;if(!f.dataset.dupok&&dupGate(s,f,findDupRecurring(data,scope,x.owner||S.viewer),'rec',closeSheet))return;
         S.recurring.push({id:uid(),...data,owner:x.owner||S.viewer,start,genFrom:start,end:null,active:true,skip:[]});
         closeSheet();commit('Gasto fixo criado');
       }
