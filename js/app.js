@@ -207,15 +207,15 @@ function vInicio(){
       let d=0;for(const e of pend){const sh=shares(e);d+=e.payer==='u1'?sh.u2:-sh.u1}
       const pb=r2(b+(S.viewer==='u1'?d:-d));
       const tot=pend.reduce((a,e)=>a+e.amount,0);
-      const txt=pb>0.004?`${esc(o)} vai dever-te ${eur(pb)}`:pb<-0.004?`vais dever ${eur(-pb)} a ${esc(o)}`:'continuam quites';
-      proj=`<div class="preview" style="margin:-4px 0 12px">⏳ Há ${pend.length} ${pend.length===1?'conta partilhada':'contas partilhadas'} por pagar este mês (${eur(tot)}). Quando ${pend.length===1?'estiver paga':'estiverem pagas'}, ${txt}.</div>`;
+      const txt=pb>0.004?`${esc(o)} deve-te ${eur(pb)}`:pb<-0.004?`deves ${eur(-pb)}`:'ficam quites';
+      proj=`<p class="proj">⏳ Depois ${pend.length===1?'da conta':`das ${pend.length} contas`} por pagar deste mês (${eur(tot)}): <b>${txt}</b></p>`;
     }
     return `${note}<div class="cols"><div>
     <div class="card balance">
       <div class="pair">${avatar('u1',36)}${S.users.u2?avatar('u2',36):''}</div>
-      <div class="lbl">Saldo entre os dois <span class="muted">(só contas já pagas)</span></div>
-      <button class="big bigbtn" id="ledger" title="Ver o detalhe do saldo">${big} <span class="chev">›</span></button>
-      ${Math.abs(b)>=0.005?'<p class="muted" style="margin:-8px 0 12px;font-size:12.5px">Toca no valor para ver de onde vem.</p>':''}${proj}
+      <div class="lbl">Saldo entre os dois</div>
+      <button class="big bigbtn" id="ledger" title="Ver de onde vem o saldo">${big} <span class="chev">›</span></button>
+      ${proj}
       <button class="btn primary" id="settle" ${Math.abs(b)<0.005?'disabled style="opacity:.5"':''}>${Math.abs(b)<0.005?'Acertar contas':`Acertar ${eur(Math.abs(b))}`}</button>
       ${hist.length?`<div class="hist"><div class="muted" style="font-size:12px">Últimos acertos</div>${hist.map(t=>`<div><span>${fShort(t.date)} · ${esc(you(t.from))} → ${esc(you(t.to))}${t.note?' · '+esc(t.note):''}</span><b>${eur(t.amount)}</b></div>`).join('')}</div>`:''}
     </div>
@@ -888,7 +888,7 @@ function wireSplit(s,isRec){
     const scope=fd.get('scope');s.querySelectorAll('[data-shared]').forEach(b=>b.classList.toggle('hidden',scope!=='partilhada'));
     const st=fd.get('stype');s.querySelector('#svBox').classList.toggle('hidden',st==='equal');
     s.querySelector('#svLab').textContent=st==='percent'?`Parte de ${nm('u1')} (%)`:`Parte de ${nm('u1')} (€)`;
-    if(!isRec){const unpaid=!!fd.get('unpaid');s.querySelector('#payerLab').textContent=unpaid?'Quem vai pagar':'Quem pagou';s.querySelector('#dtLab').textContent=unpaid?'Vencimento':'Data'}
+    if(!isRec){const unpaid=fd.get('status')==='por_pagar';s.querySelector('#payerLab').textContent=unpaid?'Quem vai pagar':'Quem pagou';s.querySelector('#dtLab').textContent=unpaid?'Vencimento':'Data'}
     const amount=num(fd.get('amount'));
     const tmp={scope:'partilhada',amount:isNaN(amount)?0:amount,split:{type:st,value:num(fd.get('sv'))||0}};
     const sh=shares(tmp);
@@ -967,7 +967,7 @@ function dupGate(s,f,items,kind,onCancel){
   return true;
 }
 // se mudar alguma coisa no formulário, o aviso volta a ser verificado
-function dupReset(s,f){const r=()=>{if(f.dataset.dupok||s.querySelector('#dupBox').innerHTML){delete f.dataset.dupok;s.querySelector('#dupBox').innerHTML=''}};f.addEventListener('input',r);f.addEventListener('change',e=>{if(e.target.matches('input[type=date],select,input[type=checkbox][name=unpaid]'))r()})}
+function dupReset(s,f){const r=()=>{if(f.dataset.dupok||s.querySelector('#dupBox').innerHTML){delete f.dataset.dupok;s.querySelector('#dupBox').innerHTML=''}};f.addEventListener('input',r);f.addEventListener('change',e=>{if(e.target.matches('input[type=date],select,input[name=status]'))r()})}
 
 function firstFutureMonthly(date){let d=date,k=1;do{d=addMonths(date,k++)}while(d<TODAY&&k<600);return d}
 function expenseForm(id,prefill){
@@ -988,8 +988,9 @@ function expenseForm(id,prefill){
       <datalist id="descList">${pastDescs(x.scope).map(d=>`<option value="${esc(d)}">`).join('')}</datalist><div id="lastHint"></div></div>
     <div class="field"><div class="lab">Categoria</div><input type="hidden" name="cat" value="${esc(x.cat)}">
       <div class="filters catpick" id="catPick">${catsByUse(x.scope).map(c=>`<button type="button" class="chip ${c.id===x.cat?'on':''}" data-cat="${c.id}">${esc(c.icon)} ${esc(c.name)}</button>`).join('')}</div></div>
+    <div class="field"><div class="lab">Estado</div>${seg('status',[['pago','✓ Pago'],['por_pagar','⏳ Por pagar']],x.status==='pago'?'pago':'por_pagar')}</div>
     <div class="field"><label for="dt" id="dtLab">Data</label><input class="inp" type="date" id="dt" name="date" value="${x.date}">
-      <label class="check" style="margin:10px 0 0"><input type="checkbox" name="unpaid" ${x.status!=='pago'?'checked':''}> ⏳ Ainda não está pago</label></div>
+      </div>
     <input type="hidden" name="scope" value="${x.scope}">
     ${splitBlock(x,'payer')}
     <details class="more" ${moreOpen?'open':''}><summary><span>Mais opções</span><span class="muted" id="moreSum"></span></summary>
@@ -1065,7 +1066,7 @@ function expenseForm(id,prefill){
       if(!fd.get('date'))return err.textContent='Indica a data.';
       const scope=fd.get('scope');let split={type:'equal',value:50};
       if(scope==='partilhada'){const rs=readSplit(fd,amount);if(!rs.ok)return err.textContent=rs.msg;split=rs.split}
-      const status=fd.get('unpaid')?'por_pagar':'pago';
+      const status=fd.get('status')==='por_pagar'?'por_pagar':'pago';
       const owner=ex?ex.owner:(x.owner||S.viewer);
       const data={desc,amount,cat:fd.get('cat'),date:fd.get('date'),status,paidDate:status==='pago'?((ex&&ex.status==='pago'&&ex.paidDate)||fd.get('date')):null,scope,owner,payer:scope==='partilhada'?fd.get('payer'):owner,split,notes:fd.get('notes').trim(),photos:[...photos]};
       // nova despesa (não duplicada de propósito): avisar se parece já existir
